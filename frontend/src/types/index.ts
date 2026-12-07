@@ -1,33 +1,16 @@
 export type View = 'overview' | 'plants' | 'history' | 'calendar'
 export type ScanStep = 'photos' | 'context' | 'analyzing' | 'result'
-
-export interface Plant {
-  id: string
-  name: string
-  species: string
-  health: number
-  tone: 'lime' | 'coral' | 'blue'
-  status: string
-  next: string
-}
-
-export interface DiagnosisResult {
-  id: string
-  plantName: string
-  species: string
-  summary: string
-  explanation: string
-  confidence: number
-  severity: string
-  urgency: string
-  observations: Array<{ name: string; detail: string; confidence: string }>
-  recommendations: Array<{ title: string; reason: string }>
-  disclaimer: string
-}
-
-export interface ScanContext {
-  lastWatered: string
-  light: string
-  soil: string
-  recentChanges: string
-}
+export type ImageArea = 'overview' | 'leaf-top' | 'leaf-underside' | 'stem' | 'soil'
+export interface Plant { id: string; name: string; species: string; health: number; tone: 'lime' | 'coral' | 'blue'; status: string; next: string; location?: string; baselineScanId?: string; createdAt: string }
+export interface ImageMetrics { brightness: number; contrast: number; sharpness: number; greenRatio: number; yellowRatio: number; brownRatio: number; darkSpotRatio: number; width: number; height: number }
+export interface ScanImage { id: string; area: ImageArea; dataUrl: string; mimeType: 'image/jpeg' | 'image/png' | 'image/webp'; size: number; metrics: ImageMetrics; warnings: string[]; warningOverride: boolean; createdAt?: string }
+export interface ScanContext { lastWatered: string; light: string; soil: string; drainage: string; location: string; recentChanges: string; humidity?: number | null; temperature?: number | null; source?: 'user' | 'device' | 'vision-model' | 'inferred' }
+export interface SpeciesSuggestion { species: string; commonName: string; confidence: number; distinguishingInfo: string }
+export interface Observation { id: string; name: string; detail: string; confidence: number; confidenceBand: string; imageId: string; area: ImageArea; source: string; modelVersion: string }
+export interface PossibleCause { name: string; explanation: string; confidence: number; rank: number; supportingObservationIds: string[]; contextInfluences: string[] }
+export interface Recommendation { id: string; title: string; reason: string; priority: number; category: string; cause: string; contraindications: string[]; scheduleDays?: number; version: string }
+export interface DiagnosisResult { id: string; plantName: string; species: string; speciesSuggestions: SpeciesSuggestion[]; summary: string; explanation: string; confidence: number; confidenceBand: string; severity: 'none' | 'low' | 'moderate' | 'high'; urgency: string; observations: Observation[]; possibleCauses: PossibleCause[]; recommendations: Recommendation[]; contextInfluences: string[]; uncertainty: string; baselineComparison?: { baselineScanId: string; outcome: string; confidence: number; explanation: string }; expertReviewRecommended: boolean; disclaimer: string; modelVersion: string; recommendationVersion: string }
+export interface Scan { id: string; plantId: string; parentScanId?: string; images: ScanImage[]; context: ScanContext; diagnosis: DiagnosisResult; confirmedSpecies: string; outcome?: 'improvement' | 'decline' | 'no-change' | 'insufficient-evidence'; outcomeNote?: string; createdAt: string }
+export interface Reminder { id: string; plantId: string; scanId?: string; recommendationId?: string; title: string; scheduledFor: string; channel: 'in-app' | 'email' | 'none'; status: 'scheduled' | 'completed' | 'snoozed' | 'dismissed'; safetyNote: string }
+export interface CareAction { id: string; plantId: string; scanId: string; recommendationId?: string; title: string; completedAt?: string; outcome?: string; note?: string; createdAt: string }
+export interface Reading { id: string; plantId: string; kind: string; value: string | number | null; unit?: string; source: string; recordedAt: string }

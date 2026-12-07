@@ -1,18 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { Router } from 'express'
 import { z } from 'zod'
-import { reminders } from '../data/plants.js'
+import { getUserData, updateUserData } from '../data/store.js'
+import { userIdOf } from '../middleware/auth.js'
+import type { Reminder } from '../types/index.js'
 
 export const remindersRouter = Router()
-const reminderSchema = z.object({ plantId: z.string(), title: z.string(), daysFromNow: z.number().int().min(1).max(365) })
-
-remindersRouter.get('/', (_request, response) => response.json(reminders))
-remindersRouter.post('/', (request, response, next) => {
-  try {
-    const input = reminderSchema.parse(request.body)
-    const scheduledFor = new Date(Date.now() + input.daysFromNow * 86_400_000).toISOString()
-    const reminder = { id: randomUUID(), plantId: input.plantId, title: input.title, scheduledFor }
-    reminders.push(reminder)
-    response.status(201).json(reminder)
-  } catch (error) { next(error) }
-})
+remindersRouter.get('/', (request, response) => response.json(getUserData(userIdOf(request)).reminders))
+remindersRouter.post('/', (request, response) => { const input = z.object({ plantId: z.string(), scanId: z.string().optional(), recommendationId: z.string().optional(), title: z.string().min(1), daysFromNow: z.number().int().min(1).max(365), channel: z.enum(['in-app', 'email', 'none']).default('in-app') }).parse(request.body); const ownerId = userIdOf(request); const data = getUserData(ownerId); if (!data.plants.some(plant => plant.id === input.plantId)) { response.status(404).json({ message: 'Plant not found.' }); return }; const duplicate = data.reminders.find(item => item.plantId === input.plantId && item.title === input.title && item.status === 'scheduled'); if (duplicate && /water/i.test(input.title)) { response.status(409).json({ message: 'A watering reminder is already scheduled; duplicate watering can be unsafe.' }); return }; const reminder: Reminder = { id: randomUUID(), ownerId, ...input, scheduledFor: new Date(Date.now() + input.daysFromNow * 86_400_000).toISOString(), status: 'scheduled', safetyNote: /water/i.test(input.title) ? 'Check soil before watering and skip if still damp.' : 'Reassess the plant before taking action.' }; updateUserData(ownerId, user => user.reminders.push(reminder)); response.status(201).json(reminder) })
+remindersRouter.patch('/:id', (request, response) => { const input = z.object({ status: z.enum(['scheduled', 'completed', 'snoozed', 'dismissed']).optional(), scheduledFor: z.string().datetime().optional(), channel: z.enum(['in-app', 'email', 'none']).optional() }).parse(request.body); let reminder: Reminder | undefined; updateUserData(userIdOf(request), data => { reminder = data.reminders.find(item => item.id === request.params.id); if (reminder) { Object.assign(reminder, input); if (input.status === 'snoozed' && !input.scheduledFor) reminder.scheduledFor = new Date(Date.now() + 86_400_000).toISOString() } }); if (!reminder) { response.status(404).json({ message: 'Reminder not found.' }); return }; response.json(reminder) })
+remindersRouter.delete('/:id', (request, response) => { let removed = false; updateUserData(userIdOf(request), data => { const before = data.reminders.length; data.reminders = data.reminders.filter(item => item.id !== request.params.id); removed = before !== data.reminders.length }); response.status(removed ? 204 : 404).end() })

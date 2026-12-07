@@ -1,10 +1,12 @@
+import { randomUUID } from 'node:crypto'
 import { Router } from 'express'
-import { plants } from '../data/plants.js'
+import { z } from 'zod'
+import { getUserData, updateUserData } from '../data/store.js'
+import { userIdOf } from '../middleware/auth.js'
+import type { Plant } from '../types/index.js'
 
 export const plantsRouter = Router()
-plantsRouter.get('/', (_request, response) => response.json(plants))
-plantsRouter.get('/:id', (request, response) => {
-  const plant = plants.find(item => item.id === request.params.id)
-  if (!plant) return response.status(404).json({ message: 'Plant not found' })
-  response.json(plant)
-})
+plantsRouter.get('/', (request, response) => response.json(getUserData(userIdOf(request)).plants))
+plantsRouter.post('/', (request, response) => { const input = z.object({ name: z.string().min(1).max(80), species: z.string().max(120).default('Unknown'), location: z.string().max(120).optional() }).parse(request.body); const ownerId = userIdOf(request); const plant: Plant = { id: randomUUID(), ownerId, name: input.name, species: input.species, location: input.location, health: 100, tone: 'lime', status: 'New', next: 'Establish a healthy baseline', createdAt: new Date().toISOString() }; updateUserData(ownerId, data => data.plants.push(plant)); response.status(201).json(plant) })
+plantsRouter.patch('/:id/baseline', (request, response) => { const { scanId } = z.object({ scanId: z.string().nullable() }).parse(request.body); const ownerId = userIdOf(request); const data = getUserData(ownerId); const plant = data.plants.find(item => item.id === request.params.id); if (!plant) { response.status(404).json({ message: 'Plant not found.' }); return }; const scan = scanId ? data.scans.find(item => item.id === scanId && item.plantId === plant.id) : undefined; if (scanId && !scan) { response.status(400).json({ message: 'Baseline scan does not belong to this plant.' }); return }; if (scan && (scan.diagnosis.severity !== 'none' || scan.diagnosis.confidence < 55)) { response.status(422).json({ message: 'A healthy baseline must have no supported stress signal and sufficient image confidence.' }); return }; updateUserData(ownerId, user => { const target = user.plants.find(item => item.id === plant.id)!; if (scanId) target.baselineScanId = scanId; else delete target.baselineScanId }); response.json({ ...plant, baselineScanId: scanId ?? undefined }) })
+plantsRouter.delete('/:id', (request, response) => { let removed = false; updateUserData(userIdOf(request), data => { const before = data.plants.length; data.plants = data.plants.filter(plant => plant.id !== request.params.id); data.scans = data.scans.filter(scan => scan.plantId !== request.params.id); data.careActions = data.careActions.filter(action => action.plantId !== request.params.id); data.reminders = data.reminders.filter(item => item.plantId !== request.params.id); data.feedback = data.feedback.filter(item => item.plantId !== request.params.id); data.readings = data.readings.filter(item => item.plantId !== request.params.id); removed = before !== data.plants.length }); response.status(removed ? 204 : 404).end() })

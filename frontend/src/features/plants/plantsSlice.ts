@@ -2,11 +2,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import { api } from '../../services/api'
 import type { Plant } from '../../types'
 
-const seedPlants: Plant[] = [
-  { id: 'monstera-1', name: 'Monstera', species: 'Monstera deliciosa', health: 86, tone: 'lime', status: 'Recovering', next: 'Water in 2 days' },
-  { id: 'birdie-1', name: 'Birdie', species: 'Bird of paradise', health: 94, tone: 'coral', status: 'Thriving', next: 'Rotate tomorrow' },
-  { id: 'pepper-1', name: 'Pepper', species: 'Peperomia obtusifolia', health: 91, tone: 'blue', status: 'Stable', next: 'Mist on Friday' },
-]
+const seedPlants: Plant[] = []
 
 export const fetchPlants = createAsyncThunk('plants/fetchPlants', api.getPlants)
 
